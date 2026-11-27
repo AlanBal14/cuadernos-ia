@@ -1,0 +1,15 @@
+# Dependencias
+node_modules/
+
+# Variables de entorno (claves secretas)
+.env
+backend/.env
+frontend/.env
+
+# Compilados
+dist/
+frontend/dist/
+
+# Logs y sistema
+*.log
+.DS_Store
