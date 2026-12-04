@@ -12,4 +12,4 @@ frontend/dist/
 
 # Logs y sistema
 *.log
-.DS_Store
+.DS_Store~$*.pptx 
