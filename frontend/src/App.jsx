@@ -70,7 +70,7 @@ function renderFormattedLine(line, idx) {
         </strong>
       );
     }
-    return part.replace(/\*(.*?)\*/g, '$1');
+    return <span key={i}>{part.replace(/\*(.*?)\*/g, '$1')}</span>;
   });
 
   if (isBullet) {
@@ -573,7 +573,7 @@ export default function App() {
                     {authError && <div style={styles.authErrorBox}>{authError}</div>}
 
                     <button type="submit" disabled={authLoading} className="hover-btn" style={styles.primaryBtn}>
-                      {authLoading ? 'Generando código...' : 'Obtener código'}
+                      <span>{authLoading ? 'Generando código...' : 'Obtener código'}</span>
                     </button>
                   </form>
                 ) : (
@@ -619,7 +619,7 @@ export default function App() {
                     {authSuccess && <div style={styles.authSuccessBox}>{authSuccess}</div>}
 
                     <button type="submit" disabled={authLoading} className="hover-btn" style={styles.primaryBtn}>
-                      {authLoading ? 'Guardando...' : 'Guardar nueva contraseña'}
+                      <span>{authLoading ? 'Guardando...' : 'Guardar nueva contraseña'}</span>
                     </button>
                   </form>
                 )}
@@ -718,11 +718,13 @@ export default function App() {
                   {authSuccess && <div style={styles.authSuccessBox}>{authSuccess}</div>}
 
                   <button type="submit" disabled={authLoading} className="hover-btn" style={styles.primaryBtn}>
-                    {authLoading
-                      ? 'Entrando...'
-                      : authMode === 'login'
-                        ? 'Entrar a mis cuadernos'
-                        : 'Crear mi cuenta'}
+                    <span>
+                      {authLoading
+                        ? 'Entrando...'
+                        : authMode === 'login'
+                          ? 'Entrar a mis cuadernos'
+                          : 'Crear mi cuenta'}
+                    </span>
                   </button>
                 </form>
               </>
@@ -734,6 +736,9 @@ export default function App() {
   }
 
   const userInitial = (user?.name || user?.email || 'U').charAt(0).toUpperCase();
+  const reversedNotes = selectedNotebook?.generatedNotes
+    ? [...selectedNotebook.generatedNotes].reverse()
+    : [];
 
   return (
     <div style={styles.appShell}>
@@ -848,7 +853,7 @@ export default function App() {
           <div style={styles.scrollArea}>
             {loadingNotebooks ? (
               <p style={{ color: '#64748b', fontSize: 13, padding: 14, margin: 0 }}>
-                Cargando tus cuadernos <TypingDots />
+                <span>Cargando tus cuadernos</span> <TypingDots />
               </p>
             ) : filteredNotebooks.length === 0 ? (
               <div className="anim-fade-up" style={styles.emptyLibrary}>
@@ -1000,11 +1005,11 @@ export default function App() {
                     }}
                   >
                     {generatingMode === 'consulta' ? (
-                      <>
+                      <span>
                         Respondiendo <TypingDots />
-                      </>
+                      </span>
                     ) : (
-                      'Preguntar'
+                      <span>Preguntar</span>
                     )}
                   </button>
                 </form>
@@ -1019,7 +1024,7 @@ export default function App() {
             <span style={styles.panelTitle}>Ayuda con IA</span>
             {selectedNotebook && (
               <span style={styles.metaPill}>
-                {(selectedNotebook.generatedNotes || []).length} nota(s)
+                {reversedNotes.length} nota(s)
               </span>
             )}
           </div>
@@ -1055,11 +1060,11 @@ export default function App() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>
                             {isRunning ? (
-                              <>
+                              <span>
                                 Creando nota <TypingDots />
-                              </>
+                              </span>
                             ) : (
-                              act.title
+                              <span>{act.title}</span>
                             )}
                           </span>
                           <span
@@ -1087,15 +1092,15 @@ export default function App() {
                   Tus notas guardadas:
                 </div>
 
-                {!selectedNotebook.generatedNotes || selectedNotebook.generatedNotes.length === 0 ? (
+                {reversedNotes.length === 0 ? (
                   <div style={styles.emptyNotesBox}>
                     Presiona cualquiera de los botones de arriba para que la IA cree tu primera nota
                     de estudio.
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {[...selectedNotebook.generatedNotes].reverse().map((note, idx) => {
-                      const cardKey = note._id || String(idx);
+                    {reversedNotes.map((note, idx) => {
+                      const cardKey = note._id || `${note.mode}-${reversedNotes.length - idx}`;
                       const meta = MODE_META[note.mode] || {
                         label: note.mode,
                         bg: '#f1f5f9',
@@ -1123,7 +1128,7 @@ export default function App() {
                                 style={styles.miniToolBtn}
                                 title="Copiar texto"
                               >
-                                {copiedId === cardKey ? '✓ Copiado' : 'Copiar'}
+                                <span>{copiedId === cardKey ? '✓ Copiado' : 'Copiar'}</span>
                               </button>
                               <button
                                 type="button"
@@ -1132,7 +1137,7 @@ export default function App() {
                                 style={styles.miniToolBtn}
                                 title="Guardar archivo de texto"
                               >
-                                Descargar
+                                <span>Descargar</span>
                               </button>
                             </div>
                           </div>
@@ -1142,7 +1147,7 @@ export default function App() {
                           )}
 
                           <div style={styles.noteContent}>
-                            {note.aiOutput.split('\n').map((line, lineIdx) =>
+                            {(note.aiOutput || '').split('\n').map((line, lineIdx) =>
                               renderFormattedLine(line, lineIdx)
                             )}
                           </div>
@@ -1196,13 +1201,13 @@ export default function App() {
               >
                 <div style={{ fontWeight: 700, fontSize: 14, color: '#1d4ed8' }}>
                   {readingFile ? (
-                    <>
+                    <span>
                       Leyendo archivo <TypingDots />
-                    </>
+                    </span>
                   ) : uploadedFileName ? (
-                    `✓ Archivo listo: ${uploadedFileName}`
+                    <span>✓ Archivo listo: {uploadedFileName}</span>
                   ) : (
-                    'Haz clic aquí o arrastra un archivo (PDF, TXT, CSV, JSON)'
+                    <span>Haz clic aquí o arrastra un archivo (PDF, TXT, CSV, JSON)</span>
                   )}
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
@@ -1259,7 +1264,7 @@ export default function App() {
                   className="hover-btn"
                   style={styles.primaryBtn}
                 >
-                  {savingNotebook ? 'Guardando...' : 'Guardar cuaderno'}
+                  <span>{savingNotebook ? 'Guardando...' : 'Guardar cuaderno'}</span>
                 </button>
               </div>
             </form>
