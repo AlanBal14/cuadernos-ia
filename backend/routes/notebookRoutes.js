@@ -8,36 +8,66 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 router.use(authMiddleware);
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function pickGroqModel(apiKey) {
+  const res = await fetch('https://api.groq.com/openai/v1/models', {
+    headers: { Authorization: `Bearer ${apiKey}` },
+  });
+  const data = await res.json();
+  const ids = (data.data || [])
+    .map((m) => m.id)
+    .filter((id) => !id.includes('whisper') && !id.includes('guard') && !id.includes('tts'));
 
-async function generateWithRetry(promptText, maxRetries = 4) {
-  let lastError;
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+  const preferred = [
+    'llama-3.1-8b-instant',
+    'openai/gpt-oss-20b',
+    'qwen/qwen3-32b',
+    'gemma2-9b-it',
+  ];
+
+  return preferred.find((p) => ids.includes(p)) || ids[0] || 'llama-3.1-8b-instant';
+}
+
+async function generateFastAi(promptText) {
+  if (process.env.GROQ_API_KEY) {
     try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: promptText,
-        config: {
-          maxOutputTokens: 700,
+      const model = await pickGroqModel(process.env.GROQ_API_KEY);
+      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
         },
+        body: JSON.stringify({
+          model,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'Eres un asistente académico claro y directo. Responde siempre en español bien estructurado, completo y sin introducciones innecesarias.',
+            },
+            { role: 'user', content: promptText },
+          ],
+          temperature: 0.4,
+          max_tokens: 1500,
+        }),
       });
-      return response;
-    } catch (err) {
-      lastError = err;
-      const msg = err?.message || '';
-      const isOverloaded =
-        err?.status === 503 ||
-        msg.includes('503') ||
-        msg.includes('alta demanda') ||
-        msg.includes('UNAVAILABLE');
 
-      if (!isOverloaded || attempt === maxRetries) {
-        throw err;
+      const data = await response.json();
+      if (response.ok && data.choices?.[0]?.message?.content) {
+        return data.choices[0].message.content;
       }
-      await sleep(3000 * attempt);
+      console.warn('Groq no disponible, usando Gemini de respaldo:', data?.error?.message);
+    } catch (groqErr) {
+      console.warn('Error en Groq, usando Gemini de respaldo:', groqErr.message);
     }
   }
-  throw lastError;
+
+  const fallback = await ai.models.generateContent({
+    model: 'gemini-2.5-flash-lite',
+    contents: promptText,
+    config: { maxOutputTokens: 2000 },
+  });
+  return fallback.text || 'No se pudo generar contenido.';
 }
 
 router.get('/', async (req, res) => {
@@ -70,6 +100,23 @@ router.post('/', async (req, res) => {
   }
 });
 
+router.delete('/:id', async (req, res) => {
+  try {
+    const deleted = await Notebook.findOneAndDelete({
+      _id: req.params.id,
+      userId: req.userId,
+    });
+
+    if (!deleted) {
+      return res.status(404).json({ message: 'Cuaderno no encontrado.' });
+    }
+
+    res.json({ message: 'Cuaderno eliminado.', id: deleted._id });
+  } catch (error) {
+    res.status(500).json({ message: 'Error al eliminar el cuaderno.' });
+  }
+});
+
 router.post('/:id/generate', async (req, res) => {
   try {
     const { mode, question } = req.body;
@@ -82,24 +129,22 @@ router.post('/:id/generate', async (req, res) => {
     let promptInstruction = '';
     if (mode === 'resumen') {
       promptInstruction =
-        'Genera un resumen breve, claro y estructurado en español (máximo 2 párrafos) a partir del siguiente texto fuente:';
+        'Genera un resumen completo, claro y estructurado en español (máximo 2 párrafos) a partir del siguiente texto fuente:';
     } else if (mode === 'puntos_clave') {
       promptInstruction =
-        'Extrae máximo 5 puntos clave concisos en viñetas en español a partir del siguiente texto fuente:';
+        'Extrae máximo 5 puntos clave completos y bien explicados en viñetas en español a partir del siguiente texto fuente:';
     } else if (mode === 'quiz') {
       promptInstruction =
-        'Crea 4 preguntas cortas de repaso con sus respuestas breves en español para estudiar el siguiente texto fuente:';
+        'Crea 4 preguntas de repaso completas con sus respuestas claras en español para estudiar el siguiente texto fuente:';
     } else if (mode === 'consulta') {
-      promptInstruction = `Responde de forma breve y directa en español basándote únicamente en el texto fuente a esta pregunta: "${question || 'Resume el tema principal'}"`;
+      promptInstruction = `Responde de forma completa, clara y directa en español basándote únicamente en el texto fuente a esta pregunta: "${question || 'Resume el tema principal'}"`;
     } else {
       return res.status(400).json({ message: 'Modo de IA no válido.' });
     }
 
-    const response = await generateWithRetry(
+    const aiOutput = await generateFastAi(
       `${promptInstruction}\n\n---\n${notebook.sourceText}`
     );
-
-    const aiOutput = response.text || 'No se pudo generar contenido.';
 
     notebook.generatedNotes.push({
       mode,
